@@ -47,7 +47,7 @@ const pts = i => S.players[i] ? S.players[i].points : E.CFG.start, f0 = n => Mat
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const sg = (n, u = '') => `<span class="${n > 0 ? 'up' : n < 0 ? 'down' : ''}">${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}${u}</span>`;
 const Q = [['side', 'Which side do you prefer?', [['left', 'Left'], ['right', 'Right'], ['either', 'Either']]], ['hand', 'Which hand do you play with?', [['right', 'Right'], ['left', 'Left']]], ['role', 'Do you finish points or build them?', [['finisher', 'Finish them'], ['builder', 'Build them']]], ['zone', 'Where are you happiest?', [['net', 'At the net'], ['back', 'At the back']]], ['risk', 'How do you play?', [['steady', 'Steady'], ['risk', 'I take risks']]]];
-const B = [['age_band', 'Age group', ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'].map(x => [x, x])], ['gender', 'Gender', [['woman', 'Woman'], ['man', 'Man'], ['other', 'Another gender']]], ['playing_for', 'How long have you played padel?', [['under_6m', 'Under 6 months'], ['6m_to_2y', '6 months to 2 years'], ['2y_to_5y', '2 to 5 years'], ['over_5y', 'Over 5 years']]], ['frequency', 'How often do you play?', [['less_than_monthly', 'Less than monthly'], ['monthly', 'About monthly'], ['weekly', 'About weekly'], ['2_to_3_weekly', '2 to 3 times a week'], ['4_plus_weekly', '4 or more times a week']]], ['other_sport', 'Played another racket sport?', [['none', 'No'], ['tennis', 'Tennis'], ['squash', 'Squash'], ['badminton', 'Badminton'], ['table_tennis', 'Table tennis'], ['several', 'Several']]]];
+const B = [['age_band', 'Age group', ['18-24', '25-34', '35-44', '45-54', '55-64', '65+'].map(x => [x, x])], ['gender', 'Gender', [['woman', 'Woman'], ['man', 'Man'], ['other', 'Another gender']]], ['playing_for', 'How long have you played padel?', [['under_6m', 'Under 6 months'], ['6m_to_2y', '6 months to 2 years'], ['2y_to_5y', '2 to 5 years'], ['over_5y', 'Over 5 years']]], ['frequency', 'How often do you play?', [['less_than_monthly', 'Less than monthly'], ['monthly', 'About monthly'], ['weekly', 'About weekly'], ['2_to_3_weekly', '2 to 3 times a week'], ['4_plus_weekly', '4 or more times a week']]], ['main_sport', "What's your main racket sport?", [['padel', 'Padel'], ['tennis', 'Tennis'], ['squash', 'Squash'], ['badminton', 'Badminton'], ['table_tennis', 'Table tennis'], ['pickleball', 'Pickleball'], ['other', 'Something else']]], ['other_sport', 'Played another racket sport?', [['none', 'No'], ['tennis', 'Tennis'], ['squash', 'Squash'], ['badminton', 'Badminton'], ['table_tennis', 'Table tennis'], ['several', 'Several']]]];
 const pick = ([k, q, o], v, req) => `<label for="q_${k}">${q}</label><select id="q_${k}" name="${k}" ${req ? 'required' : ''}><option value="">${req ? 'Choose' : 'Prefer not to say'}</option>${o.map(([a, t]) => `<option value="${a}" ${v === a ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
 const err = '<p class="err" role="alert"></p>', score = (m, w) => m.sets.map(s => w ? s.join('-') : [s[1], s[0]].join('-')).map(x => `<span>${x}</span>`).join('');
 const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -93,7 +93,20 @@ function draw(top) {
   const v = !ses ? 'auth' : !me ? 'profile' : view, n = todo().length, on = { player: 'table', approve: 'home' }[v] || v;
   $('#app').innerHTML = (window.DEMO ? '<p class="sm">Demo with made-up players</p>' : '') + (note ? `<p class="note" role="status">${esc(note)}</p>` : '') + V[v](); note = '';
   $('#nav').innerHTML = ses && me ? [['home', 'Home'], ['table', 'Table'], ['add', 'Add'], ['pairs', 'Pairs'], ['profile', 'You']].map(([k, t]) => `<button data-go="${k}" ${on === k ? 'aria-current="page"' : ''}>${t}${k === 'home' && n ? `<span class="badge" aria-label="${n} to approve">${n}</span>` : ''}</button>`).join('') : '';
-  if (top) $('#app').scrollTop = 0; if (ses && me) celebrate();
+  if (top) $('#app').scrollTop = 0; if (ses && me) { celebrate(); askSport(); }
+}
+/* Asks once, only for players who joined before the main sport question existed. */
+const askedKey = () => 'padel-sport-' + me.id, asked = v => { try { if (v) localStorage.setItem(askedKey(), '1'); return !!localStorage.getItem(askedKey()); } catch { return true; } };
+function askSport() {
+  const d = $('#sport'); if (!d || window.DEMO || view !== 'home' || d.open || $('#pop').innerHTML || (back && back.main_sport) || asked()) return;
+  d.innerHTML = `<h1 id="sph">Quick one</h1><p>Which racket sport do you mainly play?</p><div class="sports">${B.find(q => q[0] === 'main_sport')[2].map(([k, t]) => `<button type="button" class="go w" data-sport="${k}">${t}</button>`).join('')}</div><p class="sm">Optional. It helps us learn what affects scores and never changes yours. Other players can't see it.</p><p class="err" role="alert"></p><button type="button" class="link" data-sport="">Skip</button>`;
+  d.oncancel = () => asked(true); d.showModal();
+}
+async function saveSport(k) {
+  const d = $('#sport'), b = back || {}; if (!k) { asked(true); d.close(); return; }
+  d.querySelectorAll('button').forEach(x => { x.disabled = true; });
+  try { await rpc('save_background', { ...Object.fromEntries(B.map(([q]) => ['p_' + q, b[q] || null])), p_playtomic: b.playtomic_level ?? null, p_main_sport: k }); back = { ...b, main_sport: k }; asked(true); d.close(); }
+  catch (e) { if (!ses) return d.close(); d.querySelector('.err').textContent = e.message; d.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
 }
 /* When new results have counted since you last looked, the ball smashes in with your change. */
 function celebrate() {
@@ -111,12 +124,13 @@ document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, d = Object.fromEntries(new FormData(f)); f.querySelector('.err').textContent = '';
   busy(async () => {
     if (f.id === 'af') { const body = JSON.stringify({ email: login(d.username), password: d.password }), r = await http(signup ? '/auth/v1/signup' : '/auth/v1/token?grant_type=password', { method: 'POST', body }); if (!r.access_token) throw new Error("New sign-ups aren't open yet. Try again later."); setSes(r); await refresh(); view = 'home'; draw(true); }
-    if (f.id === 'pf') { await rpc('save_profile', { p_username: '', p_name: d.name, ...Object.fromEntries(Q.map(([k]) => ['p_' + k, d[k]])) }); const old = back || {}, same = B.every(([k]) => (old[k] || '') === d[k]) && String(old.playtomic_level ?? '') === d.playtomic; if (!same) await rpc('save_background', { ...Object.fromEntries(B.map(([k]) => ['p_' + k, d[k] || null])), p_playtomic: d.playtomic === '' ? null : +d.playtomic }); await refresh(); view = 'home'; note = 'Profile saved.'; draw(true); }
+    if (f.id === 'pf') { await rpc('save_profile', { p_username: '', p_name: d.name, ...Object.fromEntries(Q.map(([k]) => ['p_' + k, d[k]])) }); const old = back || {}, same = B.every(([k]) => (old[k] || '') === d[k]) && String(old.playtomic_level ?? '') === d.playtomic; if (!same) await rpc('save_background', { ...Object.fromEntries(B.map(([k]) => ['p_' + k, d[k] || null])), p_playtomic: d.playtomic === '' ? null : +d.playtomic }); await refresh(); asked(true); view = 'home'; note = 'Profile saved.'; draw(true); }
     if (f.id === 'mf') { const t = line(d), raw = [1, 2, 3].map(i => [d[`s${i}a`], d[`s${i}b`]]); while (raw.length && raw.at(-1).every(v => v === '')) raw.pop(); const sets = raw.map(s => s.map(v => v === '' ? NaN : +v)), bad = new Set(t).size < 4 ? 'Each player can only appear once.' : E.checkSets(sets); if (bad) throw new Error(bad);
       await rpc('submit_match', { p_played_on: d.date, p_type: d.type, p_sets: sets, a_left: t[0], a_right: t[1], b_left: t[2], b_right: t[3], p_club: d.club || null, p_court: d.court || null, p_golden_point: d.gp ? d.gp === 'yes' : null }); await refresh(); view = 'home'; note = 'Sent. It counts once one of your opponents approves it.'; draw(true); }
   }, f);
 });
 document.addEventListener('click', e => {
+  const sp = e.target.closest('[data-sport]'); if (sp) return void saveSport(sp.dataset.sport);
   const b = e.target.closest('[data-go],[data-act],[data-decide]'); if (!b) return; const a = b.dataset.act;
   if (b.dataset.go) return void go(b.dataset.go, b.dataset.arg || null);
   if (b.dataset.decide) { const ok = b.dataset.decide === '1'; if (!ok && !confirm("Mark this score as wrong? It won't count, and the match will need adding again.")) return; return void busy(async () => { await rpc('decide_match', { p_match: b.dataset.id, p_agree: ok }); await refresh(); note = ok ? 'Score approved.' : "Marked as wrong. It won't count."; draw(true); }); }
