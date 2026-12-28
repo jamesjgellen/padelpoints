@@ -1,0 +1,11 @@
+// Open the app with ?demo to look round with made-up players. Nothing is sent to the real database.
+if (new URLSearchParams(location.search).has('demo')) (() => {
+  let s = 7; const R = () => (s = s * 16807 % 2147483647) / 2147483647, N = () => R() + R() + R() + R() - 2, names = ['Alex', 'Bea', 'Chris', 'Dani', 'Eli', 'Fran', 'Gus', 'Hana'], sk = [1180, 1350, 1050, 1250, 950, 850, 900, 700], day = i => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10);
+  const db = { players: names.map((n, i) => ({ id: 'p' + i, username: n.toLowerCase() + '_demo', name: n })), style_answers: [{ side: 'left', hand: 'right', role: 'finisher', zone: 'net', risk: 'risk' }], player_background: [], matches: [], match_players: [], partner_ratings: [] };
+  const add = (t, sets, i, status, by) => { const id = 'm' + db.matches.length; db.matches.push({ id, seq: db.matches.length, played_on: day(i), type: 'competitive', sets, status, submitted_by: 'p' + by, club: null }); t.forEach((k, j) => db.match_players.push({ match_id: id, player_id: 'p' + k, team: j < 2 ? 1 : 2, side: j % 2 ? 'right' : 'left' })); };
+  for (let i = 0; i < 48; i++) { const t = names.map((_, k) => [R(), k]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(x => x[1]), w = (sk[t[0]] + sk[t[1]]) / t.reduce((a, k) => a + sk[k], 0), sets = []; do { const q = w + N() * .12, l = Math.max(0, Math.min(4, Math.round(5 - Math.abs(q - .5) * 22))); sets.push(q > .5 ? [6, l] : [l, 6]); } while (sets.length < 2 || Engine.setsWon(sets) === 0); add(t, sets, 50 - i, 'confirmed', t[0]); }
+  add([1, 6, 0, 3], [[4, 6], [6, 4], [3, 6]], 1, 'pending', 1);
+  window.DEMO = async (path, o) => { const b = o.body ? JSON.parse(o.body) : {}, f = path.match(/rpc\/(\w+)/); if (!f) { const t = path.match(/v1\/(\w+)/); return t && db[t[1]] ? structuredClone(db[t[1]]) : null; }
+    if (f[1] === 'my_player') return 'p0'; if (f[1] === 'decide_match') db.matches.find(m => m.id === b.p_match).status = b.p_agree ? 'confirmed' : 'disputed'; if (f[1] === 'rate_partner') db.partner_ratings = [...db.partner_ratings.filter(r => r.match_id !== b.p_match), { match_id: b.p_match, fit: b.p_fit }];
+    if (f[1] === 'submit_match') add([b.a_left, b.a_right, b.b_left, b.b_right].map(x => +x.slice(1)), b.p_sets, 0, 'pending', 0); return null; };
+})();
